@@ -1,0 +1,381 @@
+<!doctype html>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>HELMET-LINK evidence build</title><style>
+:root{--bg:#fcfcfb;--pan:#f6f6f4;--ink:#1a1a1a;--mut:#5c5c5c;--gr:#e4e4e1;
+      --out:#2a78d6;--in:#eb6834;--ok:#1baf7a;--warn:#b8860b;--bad:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#16171a;--pan:#1d1f23;--ink:#f0f0ee;
+      --mut:#a0a0a0;--gr:#2e3034;--out:#3987e5;--in:#f0764a;--ok:#2bc98d}}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;font:15px/1.5 system-ui,-apple-system,sans-serif;
+     background:var(--bg);color:var(--ink)}
+h1{font-size:17px;margin:0 0 2px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+button{font:inherit;padding:9px 14px;border:1px solid var(--gr);border-radius:8px;
+       background:var(--bg);color:var(--ink);cursor:pointer}
+button.p{background:var(--out);color:#fff;border-color:var(--out)}
+button.pause{background:var(--warn);color:#fff;border-color:var(--warn)}
+button.s{padding:5px 10px;font-size:13px}
+input{font:inherit;width:78px;padding:9px;border:1px solid var(--gr);
+      border-radius:8px;background:var(--bg);color:var(--ink)}
+input.t{width:120px}
+.card{border:1px solid var(--gr);border-radius:10px;padding:12px;margin-bottom:10px;
+      background:var(--bg)}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;
+     border:1px solid currentColor;white-space:nowrap}
+.LIGHTIMPACT{color:var(--ok)}.MODERATEIMPACT{color:var(--warn)}
+.HEAVYIMPACT{color:var(--bad)}
+.NOIMPACT,.CLIPPED,.INCOHERENT{color:var(--mut)}
+.LINEROK{color:var(--ok)}.LINERSUSPECT{color:var(--warn)}
+.LINERDEGRADED{color:var(--bad)}.NOBASELINE,.\-\-{color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+td{padding:3px 0;color:var(--mut)}
+td.v{text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+.plt{margin-top:12px}
+.ttl{font-size:12px;font-weight:600;color:var(--ink);margin-bottom:2px}
+.cap{font-size:11px;color:var(--mut);margin-bottom:4px}
+svg{width:100%;display:block;background:var(--pan);border-radius:6px}
+.lg{font-size:11px;color:var(--mut);margin-top:3px}
+.sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 4px 0 10px;
+    vertical-align:baseline}
+.sw:first-child{margin-left:0}
+.note{font-size:12px;color:var(--mut);border-left:2px solid var(--gr);
+      padding-left:9px;margin-top:8px}
+.note.b{border-left-color:var(--bad);color:var(--ink)}
+.note.w{border-left-color:var(--warn)}
+.mtr{height:14px;border-radius:7px;background:var(--gr);position:relative;overflow:hidden}
+.mtr i{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.mtr b{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);opacity:.55}
+.mrow{display:grid;grid-template-columns:52px 1fr 62px;gap:8px;align-items:center;
+      font-size:12px;color:var(--mut);margin-bottom:6px}
+.rd{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.tip{font-size:11px;color:var(--ink);font-variant-numeric:tabular-nums;
+     min-height:15px;margin-top:2px}
+</style>
+<h1>HELMET-LINK &mdash; helmet liner evidence build</h1>
+<div class=sub id=st>connecting&hellip;</div>
+
+<div class=card>
+  <div class=ttl>Live &mdash; set your strike energy here first</div>
+  <div class=cap><b id=win></b></div>
+  <div class=mrow><span>outer</span>
+    <div class=mtr><i id=mo></i><b style=left:85%></b></div><span class=rd id=vo>&mdash;</span></div>
+  <div class=mrow><span>inner</span>
+    <div class=mtr><i id=mi></i><b style=left:85%></b></div><span class=rd id=vi>&mdash;</span></div>
+</div>
+
+<div class=row>
+  <button id=runb class=p onclick=toggleRun()>PAUSE</button>
+  <input id=thr type=number step=0.5 value=8>
+  <button onclick=setthr()>set trigger (g)</button>
+  <button onclick=load()>refresh</button>
+</div>
+<div class=row>
+  <button onclick=base()>apply approved C5 baseline</button>
+  <button onclick=seedbase()>restore seeded baseline</button>
+  <button onclick=clearbase()>clear</button>
+  <button onclick="downloadCsv('/csv/all')">download all CSV</button>
+</div>
+
+<div class=note style="margin-bottom:14px">Impact advisory only. Full waveform,
+spectra, axis, gyro and quality fields are in the CSV.</div>
+<div id=list></div>
+<script>
+const $=s=>document.querySelector(s);
+const C={out:'#2a78d6',in:'#eb6834'};
+let ST={};
+
+/* ---------------- plotting primitives ---------------- */
+// One frame, one y-scale. Two scales on one frame is the single most common
+// way to make a chart lie, so it is not available here.
+function frame(w,h,pad){return {w:w,h:h,l:pad.l,r:w-pad.r,t:pad.t,b:h-pad.b};}
+const lg=v=>Math.log10(Math.max(v,1e-30));
+function mkX(f,lo,hi,logx){
+  const a=logx?lg(lo):lo, b=logx?lg(hi):hi;
+  return v=>f.l+((logx?lg(v):v)-a)/((b-a)||1)*(f.r-f.l);
+}
+function mkY(f,lo,hi,logy){
+  const a=logy?lg(lo):lo, b=logy?lg(hi):hi;
+  return v=>f.b-((logy?lg(v):v)-a)/((b-a)||1)*(f.b-f.t);
+}
+function path(xs,ys,X,Y){
+  let d='',n=xs.length;
+  for(let i=0;i<n;i++){
+    const x=X(xs[i]), y=Y(ys[i]);
+    if(!isFinite(x)||!isFinite(y)) continue;
+    d+=(d?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);
+  }
+  return d;
+}
+// EVERY attribute value below is quoted, and that is not a style choice.
+// An unquoted value runs to the next whitespace, so `opacity=.07/>` makes the
+// value the string ".07/" -- an invalid number, so opacity silently falls
+// back to 1 -- AND swallows the slash, so the tag never self-closes and every
+// element after it becomes a child that is never drawn. That one omission
+// blanked all four charts and left a solid white rectangle where the shaded
+// band should have been. JS syntax checks cannot see it; only rendering can.
+function axes(f,xt,yt,X,Y,xf,yf,noXLab){
+  let s='';
+  for(const v of xt){const x=X(v).toFixed(1);
+    s+=`<line x1="${x}" y1="${f.t}" x2="${x}" y2="${f.b}" stroke="currentColor" stroke-width="0.5" opacity="0.13"/>`;
+    if(!noXLab)
+      s+=`<text x="${x}" y="${f.b+11}" font-size="8" text-anchor="middle" fill="currentColor" opacity="0.6">${xf(v)}</text>`;}
+  for(const v of yt){const y=Y(v);
+    s+=`<line x1="${f.l}" y1="${y.toFixed(1)}" x2="${f.r}" y2="${y.toFixed(1)}" stroke="currentColor" stroke-width="0.5" opacity="0.13"/>`
+      +`<text x="${f.l-3}" y="${(y+3).toFixed(1)}" font-size="8" text-anchor="end" fill="currentColor" opacity="0.6">${yf(v)}</text>`;}
+  return s;
+}
+const FT=[20,50,100,200,500,1000],FTL=v=>v>=1000?(v/1000)+'k':v;
+
+/* ---------------- 1. ringdown, full rate, signed ---------------- */
+// Separate stacked panels. The outer can be 150 g while the inner is 19 g;
+// forcing both onto one scale flattens the inner trace to a line, and giving
+// them two y-axes on one frame invites reading a crossing that is not there.
+const AX='xyz';
+function ringdown(d){
+  if(!d.z_out||d.z_out.length<8) return '';
+  const n=d.z_out.length, fs=d.fs||3205, W=320,H=165;
+  const ms=i=>(i-64)/fs*1000;            // 0 = trigger sample
+  const xs=[]; for(let i=0;i<n;i++) xs.push(ms(i));
+  let s=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" `
+       +`onpointermove="rdMove(event,this,${fs})" onpointerleave="tipClear(this)">`;
+  const panes=[[d.z_out,C.out,'outer / shell',d.axOut,4],
+               [d.z_in ,C.in ,'inner / liner',d.axIn ,79]];
+  for(const [a,col,lab,ax,top] of panes){
+    const f=frame(W,H,{l:30,r:6,t:top,b:H-top-66});
+    let mx=0; for(const v of a) mx=Math.max(mx,Math.abs(v));
+    mx=Math.max(mx,0.5);
+    const X=mkX(f,xs[0],xs[n-1],false), Y=mkY(f,-mx,mx,false);
+    const xt=X(0).toFixed(1);
+    s+=axes(f,[0,20,40,60,80,120],[-mx,0,mx],X,Y,v=>v,v=>v.toFixed(0),top<40)
+      +`<path d="${path(xs,a,X,Y)}" fill="none" stroke="${col}" stroke-width="1.1"/>`
+      +`<line x1="${xt}" y1="${f.t}" x2="${xt}" y2="${f.b}" stroke="currentColor"`
+      +` stroke-width="0.7" opacity="0.35" stroke-dasharray="2,2"/>`
+      +`<text x="${f.l+2}" y="${f.t+8}" font-size="8" fill="${col}">${lab} &middot; ${AX[ax]} axis &middot; g</text>`;
+  }
+  s+='</svg>';
+  return `<div class=plt><div class=ttl>Shell ringdown</div>
+    <div class=cap>Signed, full sample rate, ${(160000/(d.fs||3205)).toFixed(0)}&nbsp;ms
+      around the strike &mdash; this is exactly the trace the FFT was given.
+      Dashed line is the trigger. Separate panels: the two channels do not
+      share a scale.</div>${s}<div class=tip></div></div>`;
+}
+function rdMove(e,svg,fs){
+  const r=svg.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width*320;
+  const t=(x-30)/(320-36)*((512-64)/fs*1000)-64/fs*1000;
+  svg.parentNode.querySelector('.tip').textContent=t.toFixed(2)+' ms from trigger';
+}
+function tipClear(svg){const t=svg.parentNode.querySelector('.tip');if(t)t.textContent='';}
+
+/* ---------------- 2. power spectra, log-log ---------------- */
+// One shared axis, because both are power spectral density in g^2/Hz. The
+// vertical GAP between the two curves inside the shaded band is |H| -- that
+// is the founding measurement, drawn directly instead of summarised.
+function spectra(sp){
+  const df=sp.df,n=sp.out.length,W=320,H=170;
+  const f=frame(W,H,{l:30,r:6,t:10,b:20});
+  const fr=[],A=[],B=[];
+  for(let k=0;k<n;k++){const hz=(k+1)*df; if(hz<20||hz>1600)continue;
+    fr.push(hz);A.push(sp.out[k]);B.push(sp.in[k]);}
+  if(fr.length<4) return '';
+  let mx=0; for(let i=0;i<A.length;i++) mx=Math.max(mx,A[i],B[i]);
+  if(mx<=0) return '';
+  const mn=mx/1e6;                       // six decades is plenty; below that
+  const X=mkX(f,20,1600,true), Y=mkY(f,mn,mx,true);   // it is quantisation
+  const dec=[]; for(let e=Math.ceil(lg(mn));e<=Math.floor(lg(mx));e++) dec.push(Math.pow(10,e));
+  return `<div class=plt><div class=ttl>Power spectral density</div>
+   <div class=cap>Both channels, one shared log axis (same units, g&sup2;/Hz).
+     Inside the shaded 200&ndash;600&nbsp;Hz band, the vertical gap between the
+     two curves is what |H| measures.</div>
+   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"
+        onpointermove="spMove(event,this)" onpointerleave="tipClear(this)">
+    <rect x="${X(sp.bandLo).toFixed(1)}" y="${f.t}"
+          width="${(X(sp.bandHi)-X(sp.bandLo)).toFixed(1)}" height="${f.b-f.t}"
+          fill="currentColor" opacity="0.07"/>
+    ${axes(f,FT,dec,X,Y,FTL,v=>'1e'+Math.round(lg(v)))}
+    <path d="${path(fr,A,X,Y)}" fill="none" stroke="${C.out}" stroke-width="1.1"/>
+    <path d="${path(fr,B,X,Y)}" fill="none" stroke="${C.in}" stroke-width="1.1"/>
+    <text x="${(X(Math.sqrt(sp.bandLo*sp.bandHi))).toFixed(1)}" y="${f.t+9}"
+      font-size="8" text-anchor="middle" fill="currentColor" opacity="0.55">200&ndash;600 Hz</text>
+   </svg>
+   <div class=lg><span class=sw style=background:${C.out}></span>outer (shell)
+     <span class=sw style=background:${C.in}></span>inner (liner)
+     &nbsp;&nbsp;Hz &rarr;</div><div class=tip></div></div>`;
+}
+function spMove(e,svg){
+  const r=svg.getBoundingClientRect(), x=(e.clientX-r.left)/r.width*320;
+  const u=(x-30)/(320-36); const hz=Math.pow(10,lg(20)+u*(lg(1600)-lg(20)));
+  if(hz>=20&&hz<=1600) svg.parentNode.querySelector('.tip').textContent=hz.toFixed(0)+' Hz';
+}
+
+/* ---------------- 3. |H(f)| and coherence ---------------- */
+// H is drawn SOLID only where coherence clears the gate and faint elsewhere.
+// Below the gate H(f) is a ratio of two noise floors: it still plots, it just
+// does not mean anything, and a chart that cannot say so is misleading.
+function transfer(sp){
+  const df=sp.df,n=sp.out.length,W=320,H=120,Hc=52;
+  const f =frame(W,H ,{l:30,r:6,t:8,b:18});
+  const fc=frame(W,Hc,{l:30,r:6,t:4,b:14});
+  const fr=[],Hv=[],co=[];
+  for(let k=0;k<n;k++){const hz=(k+1)*df; if(hz<20||hz>1600)continue;
+    fr.push(hz);
+    Hv.push(sp.out[k]>0?Math.sqrt(sp.in[k]/sp.out[k]):0);
+    co.push(sp.coh[k]);}
+  if(fr.length<4) return '';
+  let mx=0; for(let i=0;i<Hv.length;i++) if(co[i]>=sp.cohMin) mx=Math.max(mx,Hv[i]);
+  mx=Math.max(mx*1.25,1.2);
+  const X=mkX(f,20,1600,true), Y=mkY(f,0,mx,false);
+  const Xc=mkX(fc,20,1600,true), Yc=mkY(fc,0,1,false);
+  // Ticks from the data, not a fixed list: with a peak near 2.4 the old
+  // [0,0.5,1] all landed in the bottom third and the axis read as unlabelled.
+  const step = mx<=1.5?0.5 : mx<=3?1 : Math.ceil(mx/4);
+  const yt=[]; for(let v=0; v<=mx+1e-9; v+=step) yt.push(+v.toFixed(2));
+  if(!yt.includes(1)&&mx>1) yt.push(1);
+  // split into runs above / below the coherence gate
+  let solid='',faint='',run=null,cur=null;
+  for(let i=0;i<fr.length;i++){
+    const g=co[i]>=sp.cohMin;
+    if(g!==cur){ if(run) (cur?'s':'f')==='s'?solid+=run:faint+=run; cur=g; run=''; }
+    run+=(run?'L':'M')+X(fr[i]).toFixed(1)+' '+Y(Hv[i]).toFixed(1);
+  }
+  if(run) cur?solid+=run:faint+=run;
+  const y1=Y(Math.min(1,mx));
+  return `<div class=plt><div class=ttl>|H(f)| &mdash; inner &divide; outer</div>
+   <div class=cap>Solid where coherence &ge; ${sp.cohMin}; faint below it, where
+     H is a ratio of two noise floors and means nothing. Under 1 the liner is
+     isolating; over 1 it is passing more than it receives.</div>
+   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+     <rect x="${X(sp.bandLo).toFixed(1)}" y="${f.t}"
+           width="${(X(sp.bandHi)-X(sp.bandLo)).toFixed(1)}" height="${f.b-f.t}"
+           fill="currentColor" opacity="0.07"/>
+     ${axes(f,FT,yt,X,Y,FTL,v=>v)}
+     <line x1="${f.l}" y1="${y1.toFixed(1)}" x2="${f.r}" y2="${y1.toFixed(1)}"
+       stroke="currentColor" stroke-width="0.7" opacity="0.4" stroke-dasharray="3,2"/>
+     <path d="${faint}" fill="none" stroke="currentColor" stroke-width="1" opacity="0.22"/>
+     <path d="${solid}" fill="none" stroke="${C.in}" stroke-width="1.3"/>
+     <text x="${f.r-2}" y="${(y1-2).toFixed(1)}" font-size="8" text-anchor="end"
+       fill="currentColor" opacity="0.55">H = 1</text>
+   </svg>
+   <svg viewBox="0 0 ${W} ${Hc}" preserveAspectRatio="none" style="margin-top:4px">
+     ${axes(fc,FT,[0,0.5,1],Xc,Yc,FTL,v=>v)}
+     <line x1="${fc.l}" y1="${Yc(sp.cohMin).toFixed(1)}" x2="${fc.r}" y2="${Yc(sp.cohMin).toFixed(1)}"
+       stroke="currentColor" stroke-width="0.7" opacity="0.45" stroke-dasharray="3,2"/>
+     <path d="${path(fr,co,Xc,Yc)}" fill="none" stroke="currentColor" stroke-width="1" opacity="0.65"/>
+     <text x="${fc.l+2}" y="${fc.t+8}" font-size="8" fill="currentColor" opacity="0.6">coherence &gamma;&sup2;</text>
+   </svg></div>`;
+}
+
+/* ---------------- 4. overview ---------------- */
+function overview(d){
+  if(!d.ov_out) return '';
+  const n=d.ov_out.length,W=320,H=64;
+  const f=frame(W,H,{l:30,r:6,t:6,b:14});
+  const xs=[]; for(let i=0;i<n;i++) xs.push(i*5/(d.fs||3205)*1000);
+  let mx=0; for(let i=0;i<n;i++) mx=Math.max(mx,d.ov_out[i],d.ov_in[i]);
+  const X=mkX(f,xs[0],xs[n-1],false), Y=mkY(f,0,Math.max(mx,1),false);
+  return `<div class=plt><div class=ttl>Full window</div>
+   <div class=cap>All 624&nbsp;ms, magnitude, decimated 5:1 &mdash; context only.
+     Use the ringdown above for anything on a millisecond scale.</div>
+   <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+     ${axes(f,[0,200,400,600],[0,mx],X,Y,v=>v,v=>v.toFixed(0))}
+     <path d="${path(xs,d.ov_out,X,Y)}" fill="none" stroke="${C.out}" stroke-width="0.9"/>
+     <path d="${path(xs,d.ov_in ,X,Y)}" fill="none" stroke="${C.in}" stroke-width="0.9"/>
+   </svg><div class=lg><span class=sw style=background:${C.out}></span>outer
+   <span class=sw style=background:${C.in}></span>inner &nbsp;&nbsp;ms &rarr;</div></div>`;
+}
+
+/* ---------------- status, controls ---------------- */
+async function stat(){try{const s=await(await fetch('/api/status')).json(); ST=s;
+  const b=s.baseN>=5?`baseline H ${s.baseH.toFixed(3)}±${s.baseSD.toFixed(3)} (n=${s.baseN})`
+                    :'no baseline';
+  const state=!s.sensorsReady?'SENSOR FAULT: check outer/inner accelerometers':(s.running?'listening':'PAUSED');
+  $('#st').innerHTML=`${s.mode} · ${state} · `
+    +`${s.keep} kept / ${s.rej} rejected · ${b}`
+    +(s.gyro?' · gyro on':' · no gyro')
+    +` · ${s.tempC.toFixed(0)}°C`;
+  $('#thr').value=s.thr;
+  $('#win').textContent=`Aim for ${s.winLo}–${s.winHi} g outer, stay under 85% headroom.`;
+  const r=$('#runb'); r.textContent=s.running?'PAUSE':'RESUME';
+  r.className=s.running?'pause':'p';
+}catch(e){$('#st').textContent='no link to helmet';}}
+async function live(){try{const l=await(await fetch('/api/live')).json();
+  const set=(m,v,pct,rail)=>{const e=$(m);
+    e.style.width=Math.min(pct*100,100).toFixed(0)+'%';
+    e.style.background=pct>=1?'var(--bad)':pct>0.85?'var(--warn)':'var(--ok)';};
+  set('#mo',l.out,l.headOut); set('#mi',l.in,l.headIn);
+  $('#vo').textContent=l.out.toFixed(0)+' g';
+  $('#vi').textContent=l.in.toFixed(0)+' g';
+}catch(e){}}
+async function toggleRun(){await fetch('/api/run?v='+(ST.running?0:1));stat();}
+async function setthr(){await fetch('/api/thr?v='+$('#thr').value);stat();}
+function downloadCsv(url){window.open(url,'_blank','noopener');}
+async function base(){
+  if(!confirm('Apply the reviewed intact C5 baseline: H 1.1945, SD 0.1025, n=10?'))return;
+  const r=await fetch('/api/baseline?manual=1.1945&sd=0.1025&n=10');
+  alert(await r.text());load();
+}
+async function clearbase(){if(!confirm('Clear the stored liner baseline?'))return;
+  await fetch('/api/baseline?clear=1');load();}
+async function seedbase(){const r=await fetch('/api/baseline?seed=1');
+  alert(await r.text());load();}
+async function tag(id,el){await fetch('/api/tag?id='+id+'&v='+encodeURIComponent(el.value));}
+
+/* ---------------- event list ---------------- */
+const F=(l,v)=>`<tr><td>${l}</td><td class=v>${v}</td></tr>`;
+function playerAction(e){
+  if(e.clip) return 'REMOVE & ASSESS - impact exceeded sensor envelope';
+  if(!e.valid) return 'repeat/inspect - capture not interpretable';
+  if(e.peakIn>=50 || e.peakOut>=80) return 'REMOVE & ASSESS - high impact advisory';
+  if(e.nearRail) return 'caution - near sensor rail';
+  return 'log only';
+}
+async function load(){
+  stat();
+  const ev=await(await fetch('/api/events')).json();
+  if(!ev.length){$('#list').innerHTML='<div class=card>Listening. Strike the '
+    +'helmet &mdash; there is no arm step.</div>';return;}
+  let h='';
+  for(const e of ev){
+    const cls=e.verdict.replace(/ /g,'');
+    h+=`<div class=card id=ev${e.id}><div class=hd><b>Event ${e.id}</b>
+      <span><span class="tag ${cls}">${e.verdict}</span>
+      ${e.valid?`<span class="tag ${e.liner.replace(/ /g,'')}" style=margin-left:5px>${e.liner}</span>`:''}
+      ${e.mount?'<span class="tag LINERSUSPECT" style=margin-left:5px>MOUNT?</span>':''}
+      </span></div>
+      <div class=row style="margin:8px 0 0">
+        <input class=t id=tg${e.id} value="${e.tag}" onchange="tag(${e.id},this)">
+        <button class=s onclick="downloadCsv('/csv?id=${e.id}')">CSV</button>
+        <button class=s onclick="plots(${e.id})">show plots</button></div>
+      <div id=pl${e.id}></div>
+      <table>
+      ${F('<b>player action</b>', '<b>'+playerAction(e)+'</b>')}
+      ${F('impact',e.peakOut+' g outer / '+e.peakIn+' g inner')}
+      ${F('approx hit side',e.hitSide+' ('+Math.round(e.hitConf*100)+'% confidence)')}
+      ${F('shell rotation',e.gyro
+          ? e.rot+'; peak '+e.peakGyro+' °/s'+(e.gyroClip?' (angle withheld)':' , approx '+e.gyroAngle+'°')
+          : 'no gyro fitted / not detected')}
+      ${F('liner transfer',e.valid
+          ? e.liner+'; H '+e.H+'; '+(e.z?e.z.toFixed(1)+'σ':'baseline only')
+          : 'not valid for liner check')}
+      </table>
+      </div>`;
+  }
+  $('#list').innerHTML=h;
+}
+// Plots are loaded on demand. Four charts x 24 events fetched eagerly would
+// be about a megabyte of JSON over a link the helmet is also sampling on.
+async function plots(id){
+  const box=$('#pl'+id);
+  if(box.innerHTML){box.innerHTML='';return;}
+  box.innerHTML='<div class=cap>loading&hellip;</div>';
+  try{
+    const [w,sp]=await Promise.all([
+      (await fetch('/api/wave?id='+id)).json(),
+      (await fetch('/api/spec?id='+id)).json()]);
+    box.innerHTML=ringdown(w)+(sp.df?spectra(sp)+transfer(sp):'')+overview(w);
+  }catch(x){box.innerHTML='<div class="note b">could not load plots</div>';}
+}
+load(); setInterval(stat,3000); setInterval(live,700);
+</script>
